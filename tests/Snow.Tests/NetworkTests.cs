@@ -112,3 +112,31 @@ public static class NetworkTests
         Assert.Equal(12.0, NetworkParsers.Median([30, 10, 12, 14, 11]));
     }
 }
+
+public static class NetworkPsErrorTests
+{
+    [Test] public static void CleansClixmlErrors()
+    {
+        const string raw = "#< CLIXML\n<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\"><S S=\"Error\">Set-NetAdapterPowerManagement : Não é possível localizar um _x000D__x000A_</S><S S=\"Error\">parâmetro que coincida com o nome de parâmetro 'AllowComputerToTurnOffDevice'._x000D__x000A_</S><S S=\"Error\">No linha:3 caractere:79_x000D__x000A_</S></Objs>";
+        var msg = Snow.Platform.Network.NetworkService.CleanPsError(raw);
+        Assert.Equal("Set-NetAdapterPowerManagement : Não é possível localizar um parâmetro que coincida com o nome de parâmetro 'AllowComputerToTurnOffDevice'.", msg);
+        Assert.Equal("erro simples", Snow.Platform.Network.NetworkService.CleanPsError(" erro simples "));
+    }
+}
+
+public static class SpeedTestTests
+{
+    [Test] public static void VerdictsAndGrades()
+    {
+        Assert.Equal(400.0, SpeedVerdict.Mbps(500_000_000, 10));
+        var good = new SpeedResult(500, 250, 6, 18, 25, 1, 0, "x");
+        Assert.Equal(19.0, good.BloatMs);
+        Assert.Equal("A", SpeedVerdict.Grade(good.BloatMs));
+        Assert.True(SpeedVerdict.Explain(good).Any(l => l.StartsWith("Nota A")));
+        var bloat = new SpeedResult(50, 5, 10, 180, 320, 3, 0, "x");
+        Assert.Equal("D", SpeedVerdict.Grade(bloat.BloatMs));
+        var ex = SpeedVerdict.Explain(bloat);
+        Assert.True(ex.Any(l => l.Contains("QoS")) && ex.Any(l => l.Contains("3000–4500")), string.Join(" | ", ex));
+        Assert.Equal(0.0, new SpeedResult(10, 1, 20, 15, 18, 0, 0, "x").BloatMs, "nunca negativo");
+    }
+}

@@ -25,6 +25,8 @@ public static class NetworkService
             $dns = (Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4).ServerAddresses
             $ns = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($a.InterfaceGuid)" -Name NameServer).NameServer
             $pm = Get-NetAdapterPowerManagement -Name $a.Name
+            $cls = Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}' | Where-Object { (Get-ItemProperty $_.PSPath -Name NetCfgInstanceId).NetCfgInstanceId -eq "$($a.InterfaceGuid)" } | Select-Object -First 1
+            $pnp = if ($cls) { (Get-ItemProperty $cls.PSPath -Name PnPCapabilities).PnPCapabilities } else { $null }
             $mtu = (Get-NetIPInterface -InterfaceIndex $a.ifIndex -AddressFamily IPv4).NlMtu
             $adv = @(Get-NetAdapterAdvancedProperty -Name $a.Name | ForEach-Object {
                 [pscustomobject]@{ K = "$($_.RegistryKeyword)"; N = "$($_.DisplayName)"; V = "$($_.RegistryValue)"; D = "$($_.DisplayValue)"; Valid = @($_.ValidRegistryValues) } })
@@ -35,7 +37,7 @@ public static class NetworkService
                 DriverDate = if ($a.DriverDate) { ([datetime]$a.DriverDate).ToString('yyyy-MM-dd') } else { '' }
                 Dns = @($dns); DnsStatic = -not [string]::IsNullOrWhiteSpace($ns)
                 Gateway = "$($ip.IPv4DefaultGateway.NextHop)"; Mtu = [int]$mtu
-                PowerSaving = if ($pm) { "$($pm.AllowComputerToTurnOffDevice)" } else { '' }
+                PowerSaving = if ($null -ne $pnp -and (($pnp -band 0x10) -ne 0)) { 'Disabled' } elseif ($pm) { "$($pm.AllowComputerToTurnOffDevice)" } else { '' }
                 Advanced = $adv
             }
         }
@@ -229,7 +231,7 @@ public static class NetworkService
     private static string Ps(string script)
     {
         var r = PowerShell.Run("$ErrorActionPreference='Stop'; " + script + "; 'SNOW_OK'", TimeSpan.FromSeconds(60));
-        if (!r.StdOut.Contains("SNOW_OK")) throw new InvalidOperationException((r.StdErr + r.StdOut).Trim());
+        if (!r.StdOut.Contains("SNOW_OK")) throw new InvalidOperationException(CleanPsError(r.StdErr + r.StdOut));
         return r.StdOut;
     }
 
@@ -257,11 +259,34 @@ public static class NetworkService
         return n > 0 ? $"Economia de energia desligada em {n} opção(ões) de {a.Name}. A conexão voltou após reiniciar o adaptador." : "Nada para mudar.";
     }
 
+    private const string NetClass = @"HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
+
+    /// <summary>
+    /// "Permitir que o computador desligue este dispositivo": no Windows 10 o Set-NetAdapterPowerManagement não tem esse
+    /// parâmetro. A caixa do Gerenciador de Dispositivos grava PnPCapabilities = 24 (0x18) na chave do adaptador; o Snow faz o mesmo.
+    /// </summary>
     public static string DisableAdapterSleep(NetAdapter a)
     {
-        Remember(new("pm", a.Name, a.IfIndex, "AllowComputerToTurnOffDevice", "Enabled", DateTime.UtcNow));
-        Ps($"Set-NetAdapterPowerManagement -Name {Q(a.Name)} -AllowComputerToTurnOffDevice Disabled -NoRestart");
-        return $"O Windows não vai mais desligar {a.Name} para economizar energia.";
+        var key = Ps($"$k = Get-ChildItem {Q(NetClass)} -ErrorAction SilentlyContinue | Where-Object {{ (Get-ItemProperty $_.PSPath -Name NetCfgInstanceId -ErrorAction SilentlyContinue).NetCfgInstanceId -eq {Q(a.Guid)} }} | Select-Object -First 1; " +
+                     "if (-not $k) { throw 'chave do adaptador não encontrada' }; $v = (Get-ItemProperty $k.PSPath -Name PnPCapabilities -ErrorAction SilentlyContinue).PnPCapabilities; " +
+                     "'KEY=' + $k.PSPath + '|OLD=' + $(if ($null -eq $v) { 'ausente' } else { $v })");
+        var line = key.Split('\n').First(l => l.StartsWith("KEY="));
+        var path = line[4..line.IndexOf("|OLD=", StringComparison.Ordinal)];
+        var old = line[(line.IndexOf("|OLD=", StringComparison.Ordinal) + 5)..].Trim();
+        Remember(new("pnp", a.Name, a.IfIndex, path, old, DateTime.UtcNow));
+        Ps($"Set-ItemProperty -Path {Q(path)} -Name PnPCapabilities -Value 24 -Type DWord");
+        return $"O Windows não vai mais desligar {a.Name} para economizar energia. Vale a partir da próxima reinicialização do PC.";
+    }
+
+    /// <summary>Erros do PowerShell chegam em CLIXML; extrai só a mensagem legível.</summary>
+    public static string CleanPsError(string raw)
+    {
+        if (!raw.Contains("CLIXML")) return raw.Trim();
+        var parts = System.Text.RegularExpressions.Regex.Matches(raw, "<S S=\"Error\">(.*?)</S>").Select(m => m.Groups[1].Value
+            .Replace("_x000D__x000A_", " ").Replace("&lt;", "<").Replace("&gt;", ">").Replace("&amp;", "&").Trim());
+        var text = string.Join(" ", parts);
+        var cut = text.IndexOf("No linha:", StringComparison.OrdinalIgnoreCase) is >= 0 and var i ? i : text.IndexOf("At line:", StringComparison.OrdinalIgnoreCase);
+        return (cut > 0 ? text[..cut] : text).Trim();
     }
 
     public static string ResetAutoTuning(string? current)
@@ -297,8 +322,10 @@ public static class NetworkService
                     case "adv":
                         Ps($"Set-NetAdapterAdvancedProperty -Name {Q(c.Adapter)} -RegistryKeyword {Q(c.Key)} -RegistryValue {Q(c.OldValue)} -NoRestart");
                         restartAdapters.Add(c.Adapter); break;
-                    case "pm":
-                        Ps($"Set-NetAdapterPowerManagement -Name {Q(c.Adapter)} -AllowComputerToTurnOffDevice Enabled -NoRestart"); break;
+                    case "pnp" when c.OldValue == "ausente":
+                        Ps($"Remove-ItemProperty -Path {Q(c.Key)} -Name PnPCapabilities -ErrorAction SilentlyContinue"); break;
+                    case "pnp":
+                        Ps($"Set-ItemProperty -Path {Q(c.Key)} -Name PnPCapabilities -Value {int.Parse(c.OldValue)} -Type DWord"); break;
                     case "tcp" when c.OldValue.Length > 0:
                         var level = c.OldValue.ToLowerInvariant() switch { "highlyrestricted" => "highlyrestricted", "restricted" => "restricted", "disabled" => "disabled", "experimental" => "experimental", _ => "normal" };
                         ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, "netsh.exe"), $"interface tcp set global autotuninglevel={level}", TimeSpan.FromSeconds(20)); break;

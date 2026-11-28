@@ -50,7 +50,39 @@ public sealed class NetworkViewModel : ObservableObject
             await RunAsync("Desfazendo alterações de rede", NetworkService.UndoAll);
         }, () => !IsBusy && HasChanges);
         FlushCommand = new RelayCommand(async () => await RunAsync("Limpando cache de DNS", NetworkService.FlushDns, reanalyze: false), () => !IsBusy);
+        SpeedCommand = new RelayCommand(async () => await SpeedAsync(), () => !IsBusy);
         RefreshChanges();
+    }
+
+    public ICommand SpeedCommand { get; }
+    public ObservableCollection<string> SpeedNotes { get; } = [];
+    private SpeedResult? _speed;
+    public bool HasSpeed => _speed is not null;
+    public string DownText => _speed is null ? "–" : $"{_speed.DownloadMbps:0}";
+    public string UpText => _speed is null ? "–" : $"{_speed.UploadMbps:0}";
+    public string PingText => _speed is null ? "–" : $"{_speed.IdleMs:0}";
+    public string LoadedText => _speed is null ? "" : $"Com download: {_speed.LoadedDownMs:0} ms · com upload: {_speed.LoadedUpMs:0} ms · variação parado {_speed.JitterMs:0.#} ms";
+    public string Grade => _speed is null ? "–" : SpeedVerdict.Grade(_speed.BloatMs);
+    public string SpeedInfo => _speed is null
+        ? "Mede download, upload e ping nos servidores da Cloudflare (~25 s). Usa de 50 a 500 MB de dados, conforme a velocidade do seu plano."
+        : $"Servidor: {_speed.Server} · {_speed.BytesUsed / 1e6:0} MB usados · {DateTime.Now:HH:mm}";
+
+    private async Task SpeedAsync()
+    {
+        IsBusy = true;
+        Work.Start("Teste de velocidade", known: true);
+        try
+        {
+            var progress = new Progress<(int step, string text, double mbps)>(p => Work.Report(p.step, 4, p.text, "etapas"));
+            _speed = await SpeedTestService.RunAsync(progress);
+            SpeedNotes.Clear();
+            foreach (var l in SpeedVerdict.Explain(_speed)) SpeedNotes.Add(l);
+            foreach (var n in new[] { nameof(HasSpeed), nameof(DownText), nameof(UpText), nameof(PingText), nameof(LoadedText), nameof(Grade), nameof(SpeedInfo) }) OnPropertyChanged(n);
+            _log.Info($"Velocidade: {_speed.DownloadMbps:0} ↓ / {_speed.UploadMbps:0} ↑ Mbps, ping {_speed.IdleMs:0} ms, bufferbloat {Grade} (+{_speed.BloatMs:0} ms)");
+            await Work.FinishAsync($"{_speed.DownloadMbps:0} Mbps de download, {_speed.UploadMbps:0} de upload, ping {_speed.IdleMs:0} ms.", 2000);
+        }
+        catch (Exception e) { Status = "Teste de velocidade falhou: " + e.Message; _log.Error("Velocidade: " + e.Message); Work.Hide(); }
+        finally { IsBusy = false; }
     }
 
     public ICommand AnalyzeCommand { get; }

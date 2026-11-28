@@ -30,6 +30,7 @@ public static class Program
           snow-cli clean [--apply padrao|id1,id2]        Mede (ou limpa) temporários e caches. Sem --apply só mede
           snow-cli network [--dns cloudflare|google|quad9] [--fix eee|powermgmt|autotuning] [--undo]
                                                         Rede e DNS: adaptador, Wi-Fi, ping, variação, perda e DNS mais rápido
+          snow-cli speedtest [--seconds 8]               Velocidade (download/upload), ping e quanto o ping sobe com a internet ocupada
           snow-cli processes [--seconds 10]             O que roda em segundo plano, quanto pesa e o que fazer
           snow-cli gpu                                  Fontes de VRAM (DXGI, registro, WMI) para diagnóstico
           snow-cli update [--check] [--yes]             Verifica/instala a versão mais nova (SHA-256 conferido)
@@ -82,6 +83,7 @@ public static class Program
                 "health" => Health(opts),
                 "clean" => opts.ContainsKey("apply") ? RequireAdmin() ?? Clean(opts) : Clean(opts),
                 "processes" => Processes(opts),
+                "speedtest" => SpeedTest(opts),
                 "network" => opts.Keys.Any(k => k is "dns" or "fix" or "undo") ? RequireAdmin() ?? Network(opts) : Network(opts),
                 "gpu" => Gpu(),
                 "update" => RequireAdmin() ?? Update(opts),
@@ -426,6 +428,20 @@ public static class Program
         }
         var changes = Snow.Platform.Network.NetworkService.Changes();
         if (changes.Count > 0) Console.WriteLine($"\n{changes.Count} alteração(ões) do Snow na rede. Para desfazer: snow-cli network --undo");
+        return 0;
+    }
+
+    private static int SpeedTest(Dictionary<string, string?> o)
+    {
+        var secs = o.TryGetValue("seconds", out var s) && int.TryParse(s, out var n) ? Math.Clamp(n, 3, 20) : 8;
+        var lastStep = -1;
+        var r = Snow.Platform.Network.SpeedTestService.RunAsync(new Progress<(int, string, double)>(p => { if (p.Item1 != lastStep) { Console.WriteLine(p.Item2); lastStep = p.Item1; } }),
+            TimeSpan.FromSeconds(secs)).GetAwaiter().GetResult();
+        Console.WriteLine($"\n══════════ TESTE DE VELOCIDADE ══════════\nServidor: {r.Server}");
+        Console.WriteLine($"Download: {r.DownloadMbps:0.#} Mbps · Upload: {r.UploadMbps:0.#} Mbps");
+        Console.WriteLine($"Ping parado: {r.IdleMs:0} ms (variação {r.JitterMs:0.#}) · com download: {r.LoadedDownMs:0} ms · com upload: {r.LoadedUpMs:0} ms");
+        Console.WriteLine($"Bufferbloat: nota {Snow.Core.Network.SpeedVerdict.Grade(r.BloatMs)} (+{r.BloatMs:0} ms) · dados usados: {r.BytesUsed / 1e6:0} MB\n");
+        foreach (var l in Snow.Core.Network.SpeedVerdict.Explain(r)) Console.WriteLine("• " + l);
         return 0;
     }
 

@@ -26,6 +26,45 @@
                 </StackPanel>
             </Border>
 
+            <!-- Teste de velocidade -->
+            <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Command="{Binding SpeedCommand}" VerticalAlignment="Top">
+                            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xEC4A;" FontSize="13"/><TextBlock Text="Testar velocidade" Margin="8,0,0,0"/></StackPanel>
+                        </Button>
+                        <StackPanel>
+                            <TextBlock Text="Teste de velocidade" Style="{StaticResource H2}"/>
+                            <TextBlock Text="{Binding SpeedInfo}" Style="{StaticResource Caption}" Margin="0,4,12,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <UniformGrid Columns="4" Margin="0,14,0,0" Visibility="{Binding HasSpeed, Converter={StaticResource BoolVis}}">
+                        <StackPanel>
+                            <TextBlock Text="Download" Style="{StaticResource Caption}"/>
+                            <TextBlock Style="{StaticResource Body}"><Run Text="{Binding DownText, Mode=OneWay}" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/><Run Text=" Mbps"/></TextBlock>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Upload" Style="{StaticResource Caption}"/>
+                            <TextBlock Style="{StaticResource Body}"><Run Text="{Binding UpText, Mode=OneWay}" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/><Run Text=" Mbps"/></TextBlock>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Ping" Style="{StaticResource Caption}"/>
+                            <TextBlock Style="{StaticResource Body}"><Run Text="{Binding PingText, Mode=OneWay}" FontSize="30" FontWeight="Bold"/><Run Text=" ms"/></TextBlock>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Ping com a internet ocupada" Style="{StaticResource Caption}"/>
+                            <TextBlock Style="{StaticResource Body}"><Run Text="Nota "/><Run Text="{Binding Grade, Mode=OneWay}" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource GoodBrush}"/></TextBlock>
+                        </StackPanel>
+                    </UniformGrid>
+                    <TextBlock Text="{Binding LoadedText}" Style="{StaticResource Caption}" Margin="0,6,0,0" Visibility="{Binding HasSpeed, Converter={StaticResource BoolVis}}"/>
+                    <ItemsControl ItemsSource="{Binding SpeedNotes}" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,4,0,0"/></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <ItemsControl ItemsSource="{Binding Findings}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>

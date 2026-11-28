@@ -163,6 +163,16 @@ jobs:
           $after = ((Get-DnsClientServerAddress -InterfaceIndex $idx -AddressFamily IPv4).ServerAddresses) -join ','
           if ($after -ne $before) { throw "undo não restaurou o DNS: antes=$before depois=$after" }
           Write-Host "DNS: $before -> $now -> $after"
+          $out = & $cli speedtest --seconds 4 | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'Download: [1-9]' -or $out -notmatch 'Bufferbloat: nota [A-D]') { throw "speedtest falhou" }
+          # "Não permitir que o Windows desligue o adaptador" (PnPCapabilities, funciona no Windows 10 e 11) e desfazer
+          $out = & $cli network --fix powermgmt | Out-String
+          Write-Host $out
+          if ($out -notmatch 'não vai mais desligar') { throw "powermgmt falhou: $out" }
+          $out = & $cli network --undo | Out-String
+          Write-Host $out
+          if ($out -notmatch 'desfeitas') { throw "undo do powermgmt falhou: $out" }
 
       - name: Instalar jogos simulados (Riot/Epic) com os arquivos de exemplo
         shell: pwsh

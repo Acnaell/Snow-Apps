@@ -62,6 +62,8 @@ A placa de vídeo também é reconhecida pelo código PCI quando o driver mostra
 ### Rede e DNS
 Mede em ~20 s: adaptador (cabo ou Wi-Fi, velocidade do link, driver), Wi-Fi (sinal, faixa 2,4/5/6 GHz, canal), ping, variação (jitter) e perda até o roteador e até a internet, e o tempo de resposta de 4 DNS (o atual, Cloudflare, Google e Quad9) nos domínios de Riot, Epic, Steam e Discord. Aponta onde está o problema (em casa ou na operadora) e corrige com um clique, com backup: DNS mais rápido, economia de energia do adaptador (EEE/Green Ethernet), "permitir desligar o adaptador", ajuste automático do TCP alterado por otimizadores. "Desfazer alterações de rede" volta tudo. Não mexe em Nagle/TcpAckFrequency nem em "reserva de 20% do QoS" (mitos) e é honesto: DNS acelera launcher e lobby, não o ping dentro da partida. `snow-cli network [--dns cloudflare|google|quad9] [--fix eee|powermgmt|autotuning] [--undo]`.
 
+**Teste de velocidade** (na mesma tela): download e upload com 4 conexões nos servidores da Cloudflare, ping parado e **ping com a internet ocupada** (nota de bufferbloat A–D, o que causa lag quando alguém da casa baixa ou assiste algo), com explicação do que cada número significa para jogar e fazer live. `snow-cli speedtest`.
+
 ### Avaliar o Snow
 Na barra lateral: nota de 0 a 10 (indicador de recomendação, colorido por faixa), se sentiu diferença nos jogos, dicas do que melhorar, partes usadas e comentário. Ao enviar, abre o [formulário de avaliação](https://forms.gle/UQsdCZtYTtM4rxAs6) já preenchido, com a versão do Snow e o modelo do PC (sem nome, e-mail ou arquivos). Ao terminar uma limpeza ou aplicação, o painel de progresso também oferece "Avaliar o Snow".
 
