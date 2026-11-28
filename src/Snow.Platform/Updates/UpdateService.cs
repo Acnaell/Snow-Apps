@@ -30,7 +30,8 @@ public sealed class UpdateService(ILog log, string? appDir = null, HttpMessageHa
     /// local no mesmo formato (usado nos testes de ponta a ponta do CI).
     /// </summary>
     private static string Feed => Environment.GetEnvironmentVariable("SNOW_UPDATE_FEED") is { Length: > 0 } f
-        ? f : $"https://api.github.com/repos/{Repo}/releases/latest";
+        ? f : Environment.GetEnvironmentVariable("SNOW_UPDATE_API_URL") is { Length: > 0 } api ? api // teste do plano B no CI
+        : $"https://api.github.com/repos/{Repo}/releases/latest";
 
     public static Version CurrentVersion => typeof(UpdateService).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
@@ -65,11 +66,41 @@ public sealed class UpdateService(ILog log, string? appDir = null, HttpMessageHa
             var release = UpdateLogic.ParseRelease(await ReadText(Feed, ct));
             return new UpdateCheck(current, release, release is null ? null : UpdateLogic.PickAsset(release.Assets, Rid), null);
         }
+        catch (Exception e) when (Environment.GetEnvironmentVariable("SNOW_UPDATE_FEED") is not { Length: > 0 })
+        {
+            // A API do GitHub limita 60 consultas por hora por endereço de internet (erro 403 "rate limit").
+            // Plano B: o redirecionamento de github.com/.../releases/latest, que não tem esse limite.
+            log.Info($"Atualizações: API indisponível ({e.Message}); usando a página de releases.");
+            try
+            {
+                var release = await LatestByRedirect(ct);
+                if (release is not null) return new UpdateCheck(current, release, UpdateLogic.PickAsset(release.Assets, Rid), null);
+            }
+            catch (Exception e2) { log.Info($"Atualizações: página de releases também falhou ({e2.Message})."); }
+            return new UpdateCheck(current, null, null, Friendly(e));
+        }
         catch (Exception e)
         {
             log.Info($"Atualizações: não foi possível verificar ({e.Message}).");
-            return new UpdateCheck(current, null, null, e.Message);
+            return new UpdateCheck(current, null, null, Friendly(e));
         }
+    }
+
+    private static string Friendly(Exception e) =>
+        e.Message.Contains("403") || e.Message.Contains("429") || e.Message.Contains("rate limit", StringComparison.OrdinalIgnoreCase)
+            ? "O GitHub limitou as consultas da sua rede por alguns minutos. Tente de novo mais tarde ou baixe pelo site."
+            : e is HttpRequestException or TaskCanceledException ? "Sem conexão com o GitHub agora. Verifique a internet e tente de novo." : e.Message;
+
+    private async Task<ReleaseInfo?> LatestByRedirect(CancellationToken ct)
+    {
+        using var h = handler is null ? new HttpClientHandler { AllowAutoRedirect = false } : null;
+        using var http = h is null ? new HttpClient(handler!, disposeHandler: false) : new HttpClient(h);
+        http.Timeout = TimeSpan.FromSeconds(30);
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SnowApps", CurrentVersion.ToString(3)));
+        using var resp = await http.GetAsync($"https://github.com/{Repo}/releases/latest", HttpCompletionOption.ResponseHeadersRead, ct);
+        var location = resp.Headers.Location?.ToString() ?? resp.RequestMessage?.RequestUri?.ToString();
+        var tag = UpdateLogic.TagFromLatestRedirect(location);
+        return tag is null ? null : UpdateLogic.ReleaseFromTag(Repo, tag);
     }
 
     /// <summary>Baixa, confere e instala. Retorna o caminho do novo Snow.exe.</summary>

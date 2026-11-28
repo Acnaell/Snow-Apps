@@ -28,6 +28,27 @@ public static partial class UpdateLogic
     public static ReleaseAsset? PickAsset(IEnumerable<ReleaseAsset> assets, string rid) =>
         assets.FirstOrDefault(a => a.Name.Equals($"Snow-{rid}.zip", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Plano B sem a API (que limita 60 consultas por hora por endereço de internet): github.com/{repo}/releases/latest
+    /// redireciona para .../releases/tag/vX.Y.Z. Lê a versão desse endereço.
+    /// </summary>
+    public static string? TagFromLatestRedirect(string? location)
+    {
+        if (string.IsNullOrEmpty(location)) return null;
+        var m = Regex.Match(location, @"/releases/tag/([^/?#]+)");
+        return m.Success && ParseTag(Uri.UnescapeDataString(m.Groups[1].Value)) is not null ? Uri.UnescapeDataString(m.Groups[1].Value) : null;
+    }
+
+    /// <summary>Monta a release pelos nomes fixos dos arquivos publicados pelo CI (o SHA-256 vem do SHA256SUMS.txt).</summary>
+    public static ReleaseInfo? ReleaseFromTag(string repo, string tag)
+    {
+        if (ParseTag(tag) is not { } v) return null;
+        var baseUrl = $"https://github.com/{repo}/releases/download/{Uri.EscapeDataString(tag)}/";
+        string[] names = ["Snow-win-x64.zip", "Snow-win-x86.zip", "Snow-win-arm64.zip", "Snow.exe", "SHA256SUMS.txt"];
+        return new ReleaseInfo(v, tag, "", $"https://github.com/{repo}/releases/tag/{Uri.EscapeDataString(tag)}",
+            names.Select(n => new ReleaseAsset(n, baseUrl + n, 0, null)).ToList());
+    }
+
     /// <summary>Lê a resposta de /repos/{owner}/{repo}/releases/latest da API do GitHub.</summary>
     public static ReleaseInfo? ParseRelease(string json)
     {

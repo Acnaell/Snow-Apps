@@ -106,3 +106,17 @@ public static class UpdateTests
         Directory.Delete(root, true);
     }
 }
+
+public static class UpdateFallbackTests
+{
+    [Test] public static void ReleaseFromLatestRedirect()
+    {
+        Assert.Equal("v0.13.0", Snow.Core.Updates.UpdateLogic.TagFromLatestRedirect("https://github.com/Acnaell/Snow-Apps/releases/tag/v0.13.0"));
+        Assert.Equal((string?)null, Snow.Core.Updates.UpdateLogic.TagFromLatestRedirect("https://github.com/Acnaell/Snow-Apps/releases"));
+        var r = Snow.Core.Updates.UpdateLogic.ReleaseFromTag("Acnaell/Snow-Apps", "v0.13.0")!;
+        Assert.Equal(new Version(0, 13, 0), r.Version);
+        var a = Snow.Core.Updates.UpdateLogic.PickAsset(r.Assets, "win-x64")!;
+        Assert.Equal("https://github.com/Acnaell/Snow-Apps/releases/download/v0.13.0/Snow-win-x64.zip", a.Url);
+        Assert.True(r.Assets.Any(x => x.Name == "SHA256SUMS.txt"), "SHA-256 continua obrigatório");
+    }
+}

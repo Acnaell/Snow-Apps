@@ -144,6 +144,12 @@ jobs:
           $out = & $cli processes --seconds 3 | Out-String
           Write-Host $out
           if ($LASTEXITCODE -ne 0 -or $out -notmatch 'Segundo plano') { throw "processes falhou" }
+          # Atualização com a API do GitHub fora do ar / limitada (erro 403): plano B pela página de releases
+          $env:SNOW_UPDATE_API_URL = 'https://api.github.com/repos/Acnaell/Snow-Apps/releases/nao-existe'
+          $out = & $cli update --check 2>&1 | Out-String
+          Remove-Item Env:SNOW_UPDATE_API_URL
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'Disponível: v\d+\.\d+\.\d+') { throw "plano B da atualização falhou" }
           # Rede: análise só leitura, depois DNS Cloudflare aplicado e desfeito
           $out = & $cli network | Out-String
           Write-Host $out
