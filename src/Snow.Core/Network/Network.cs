@@ -271,3 +271,17 @@ public static class DnsWire
         resp.Length >= 12 && BinaryPrimitives.ReadUInt16BigEndian(resp) == id
         && (resp[2] & 0x80) != 0 && (resp[3] & 0x0F) == 0 && BinaryPrimitives.ReadUInt16BigEndian(resp[6..]) > 0;
 }
+
+public static class NetworkChangeText
+{
+    /// <summary>Descrição de uma alteração guardada no backup de rede, em português simples.</summary>
+    public static string Describe(string kind, string adapter, string key, string oldValue) => kind switch
+    {
+        "dns" => $"DNS de {adapter} trocado (antes: {(oldValue == "DHCP" ? "automático, do roteador" : oldValue.Replace(",", ", "))})",
+        "adv" => $"{adapter}: economia de energia \"{key.TrimStart('*')}\" desligada (antes: {oldValue})",
+        "pnp" => $"{adapter}: o Windows não desliga mais o adaptador para economizar energia",
+        "pm" => $"{adapter}: o Windows não desliga mais o adaptador para economizar energia",
+        "tcp" => $"Ajuste automático do TCP voltou ao padrão (antes: {(oldValue.Length == 0 ? "desconhecido" : oldValue)})",
+        _ => $"{kind} {key}",
+    };
+}

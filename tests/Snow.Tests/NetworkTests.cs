@@ -140,3 +140,13 @@ public static class SpeedTestTests
         Assert.Equal(0.0, new SpeedResult(10, 1, 20, 15, 18, 0, 0, "x").BloatMs, "nunca negativo");
     }
 }
+
+public static class NetworkChangeTextTests
+{
+    [Test] public static void DescribesChanges()
+    {
+        Assert.Equal("DNS de Ethernet trocado (antes: automático, do roteador)", NetworkChangeText.Describe("dns", "Ethernet", "ipv4", "DHCP"));
+        Assert.Equal("DNS de Ethernet trocado (antes: 8.8.4.4, 8.8.8.8)", NetworkChangeText.Describe("dns", "Ethernet", "ipv4", "8.8.4.4,8.8.8.8"));
+        Assert.Equal("Ethernet: economia de energia \"EEE\" desligada (antes: 1)", NetworkChangeText.Describe("adv", "Ethernet", "*EEE", "1"));
+    }
+}

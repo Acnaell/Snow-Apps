@@ -64,7 +64,7 @@ public sealed class NetworkViewModel : ObservableObject
     public string LoadedText => _speed is null ? "" : $"Com download: {_speed.LoadedDownMs:0} ms · com upload: {_speed.LoadedUpMs:0} ms · variação parado {_speed.JitterMs:0.#} ms";
     public string Grade => _speed is null ? "–" : SpeedVerdict.Grade(_speed.BloatMs);
     public string SpeedInfo => _speed is null
-        ? "Mede download, upload e ping nos servidores da Cloudflare (~25 s). Usa de 50 a 500 MB de dados, conforme a velocidade do seu plano."
+        ? "Mede download, upload e ping nos servidores da Cloudflare (~25 s). Gasta dados conforme a velocidade do plano: cerca de 1 GB num plano de 1 Giga, 100 MB num de 100 Mega."
         : $"Servidor: {_speed.Server} · {_speed.BytesUsed / 1e6:0} MB usados · {DateTime.Now:HH:mm}";
 
     private async Task SpeedAsync()
@@ -105,10 +105,24 @@ public sealed class NetworkViewModel : ObservableObject
     public string Status { get => _status; set => Set(ref _status, value); }
     private bool _hasChanges;
     public bool HasChanges { get => _hasChanges; set { Set(ref _hasChanges, value); OnPropertyChanged(nameof(ChangesText)); } }
-    public string ChangesText => HasChanges ? $"{NetworkService.Changes().Count} alteração(ões) do Snow na rede." : "Nenhuma alteração do Snow na rede.";
+    public string ChangesText => HasChanges
+        ? $"{ChangeList.Count} alteração(ões) feitas pelo Snow. \"Desfazer\" volta todas ao valor anterior."
+        : "Nenhuma alteração do Snow na rede. Tudo está como o Windows e o fabricante deixaram.";
     public bool HasResult => _snap is not null;
 
-    private void RefreshChanges() { try { HasChanges = NetworkService.Changes().Count > 0; } catch { HasChanges = false; } }
+    public ObservableCollection<string> ChangeList { get; } = [];
+
+    private void RefreshChanges()
+    {
+        ChangeList.Clear();
+        try
+        {
+            foreach (var c in NetworkService.Changes())
+                ChangeList.Add($"{NetworkChangeText.Describe(c.Kind, c.Adapter, c.Key, c.OldValue)} · {c.AppliedUtc.ToLocalTime():dd/MM HH:mm}");
+        }
+        catch { }
+        HasChanges = ChangeList.Count > 0;
+    }
 
     public async Task AnalyzeAsync()
     {

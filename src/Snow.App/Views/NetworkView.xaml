@@ -129,17 +129,33 @@
                 </StackPanel>
             </Border>
 
+            <!-- Alterações feitas pelo Snow -->
             <Border Style="{StaticResource Card}" Margin="0,0,12,12">
                 <StackPanel>
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Command="{Binding UndoCommand}" Content="Desfazer alterações de rede" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" Command="{Binding UndoCommand}" Content="Desfazer todas" VerticalAlignment="Center"/>
                         <StackPanel>
-                            <TextBlock Text="O que o Snow não mexe, e por quê" Style="{StaticResource H2}"/>
-                            <TextBlock Text="{Binding ChangesText}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                            <TextBlock Text="Alterações feitas pelo Snow" Style="{StaticResource H2}"/>
+                            <TextBlock Text="{Binding ChangesText}" Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </DockPanel>
-                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"
-                               Text="Nagle / TcpAckFrequency / TCPNoDelay: os jogos atuais já desligam o Nagle nos próprios sockets; mexer no registro não muda o ping. &quot;Reservar 20% da banda (QoS)&quot;: é um mito, o Windows não reserva banda. &quot;Otimizadores de TCP&quot; com dezenas de chaves costumam piorar downloads (o Snow até detecta e corrige o ajuste automático do TCP). Prioridade de rede no roteador (QoS) e o servidor do jogo são o que realmente muda o ping."/>
+                    <ItemsControl ItemsSource="{Binding ChangeList}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding StringFormat='✓ {0}'}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,3,0,0"/></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- O que o Snow não mexe -->
+            <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+                <StackPanel>
+                    <TextBlock Text="O que o Snow não mexe, e por quê" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" Text="Ajustes famosos em &quot;otimizadores&quot; que o Snow deixa de fora de propósito:"/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" Text="• Nagle / TcpAckFrequency / TCPNoDelay: os jogos atuais já desligam o Nagle nas próprias conexões; mexer no registro não muda o ping."/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Text="• &quot;Liberar os 20% de banda reservados (QoS)&quot;: é um mito, o Windows não reserva banda."/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Text="• &quot;Otimizadores de TCP&quot; com dezenas de chaves costumam piorar downloads. O Snow só detecta e desfaz o ajuste automático do TCP quando ele foi alterado."/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Text="• O que realmente muda o ping: cabo em vez de Wi-Fi, QoS/controle de banda no roteador e escolher o servidor do jogo mais perto."/>
                 </StackPanel>
             </Border>
         </StackPanel>
