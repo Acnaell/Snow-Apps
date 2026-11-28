@@ -25,6 +25,10 @@ public static class NetworkTests
         });
         Assert.Equal(0, r.Findings.Count(f => f.Level >= HealthLevel.Atencao), string.Join(" | ", r.Findings.Select(f => f.Title)));
         Assert.True(r.Findings.Any(f => f.Title.StartsWith("DNS atual está bom")), "diferença de 5 ms não justifica trocar");
+        var vm = NetworkAnalyzer.Analyze(new NetworkSnapshot { Adapter = Cable() with { Description = "Microsoft Hyper-V Network Adapter", DriverDate = new DateTime(2006, 6, 21) } });
+        Assert.False(vm.Findings.Any(f => f.Title.Contains("Driver") || f.Title.Contains("driver")), "driver nativo não é 'velho'");
+        var generic = NetworkAnalyzer.Analyze(new NetworkSnapshot { Adapter = Cable() with { DriverDate = new DateTime(2006, 6, 21) } });
+        Assert.True(generic.Findings.Any(f => f.Title == "Usando o driver genérico do Windows"));
     }
 
     [Test] public static void FindsCommonProblems()
@@ -48,6 +52,21 @@ public static class NetworkTests
         Assert.True(r.Findings.Single(f => f.Title.StartsWith("Economia")).Detail.Contains("Energy-Efficient") && !r.Findings.Single(f => f.Title.StartsWith("Economia")).Detail.Contains("fluxo"), "só chaves de economia");
         Assert.True(r.Findings.Any(f => f.Title.StartsWith("Internet") && f.Detail.Contains("dentro de casa")), "aponta a casa, não a operadora");
         Assert.True(r.Findings.Single(f => f.FixId?.StartsWith("dns") == true).Detail.Contains("não muda o ping"), "honesto sobre DNS");
+    }
+
+    [Test] public static void BlockedPingIsNotInstability()
+    {
+        var blocked = NetworkParsers.Stats("192.168.0.1", "o roteador", Enumerable.Repeat<double?>(null, 25).ToList());
+        var r = NetworkAnalyzer.Analyze(new NetworkSnapshot
+        {
+            Adapter = Cable(), Gateway = blocked,
+            Internet = NetworkParsers.Stats("1.1.1.1", "1.1.1.1:443", Enumerable.Repeat<double?>(5, 20).ToList()),
+        });
+        Assert.False(r.Findings.Any(f => f.Title.Contains("instável")), string.Join(" | ", r.Findings.Select(f => f.Title)));
+        Assert.True(r.Findings.Any(f => f.Title == "O roteador não responde a ping" && f.Level == HealthLevel.Info));
+        Assert.True(r.Findings.Any(f => f.Title.StartsWith("Internet: 5 ms") && f.Level == HealthLevel.Ok));
+        var both = NetworkAnalyzer.Analyze(new NetworkSnapshot { Adapter = Cable(), Gateway = blocked, Internet = blocked });
+        Assert.Equal(0, both.Findings.Count(f => f.Level >= HealthLevel.Atencao));
     }
 
     [Test] public static void WifiParsingPtAndEn()

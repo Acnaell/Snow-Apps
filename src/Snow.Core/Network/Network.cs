@@ -120,7 +120,13 @@ public static class NetworkAnalyzer
         }
 
         // ── Driver
-        if (a.DriverDate is { } dd && dd < DateTime.Today.AddYears(-3))
+        // Drivers que vêm com o Windows têm a data fixa 21/06/2006: não é "driver velho"
+        var inbox = a.DriverDate is { Year: 2006, Month: 6, Day: 21 };
+        if (inbox && !a.Description.Contains("Microsoft", StringComparison.OrdinalIgnoreCase))
+            f.Add(new(HealthLevel.Info, "Usando o driver genérico do Windows",
+                $"O driver do fabricante costuma ter mais opções e corrigir quedas que o genérico não corrige.",
+                "Baixe o driver de rede no site do fabricante da placa-mãe ou do adaptador (Realtek, Intel, Killer)."));
+        else if (!inbox && a.DriverDate is { } dd && dd < DateTime.Today.AddYears(-3))
             f.Add(new(HealthLevel.Info, $"Driver de rede de {dd:MM/yyyy}",
                 $"Versão {a.DriverVersion}. Drivers mais novos corrigem quedas e desconexões.",
                 "Baixe o driver mais novo no site do fabricante da placa-mãe ou do adaptador (Realtek, Intel, Killer)."));
@@ -148,7 +154,10 @@ public static class NetworkAnalyzer
                 "Voltar ao padrão do Windows (Normal).", "autotuning"));
 
         // ── Latência local e internet
-        if (d.Gateway is { } g)
+        if (d.Gateway is { Lost: var gl, Sent: var gs } && gs > 0 && gl == gs)
+            f.Add(new(HealthLevel.Info, "O roteador não responde a ping",
+                "Alguns roteadores bloqueiam ping. Sem isso não dá para medir a rede de casa separadamente; a medição da internet abaixo continua valendo."));
+        else if (d.Gateway is { } g)
         {
             if (g.LossPercent >= 2 || g.JitterMs >= 10 || g.AvgMs >= 15)
                 f.Add(new(HealthLevel.Atencao, $"Rede de casa instável: {g.AvgMs:0} ms até o roteador, variação {g.JitterMs:0} ms, perda {g.LossPercent:0}%",
@@ -157,10 +166,13 @@ public static class NetworkAnalyzer
             else
                 f.Add(new(HealthLevel.Ok, $"Rede de casa estável ({g.AvgMs:0.#} ms até o roteador)", $"Variação {g.JitterMs:0.#} ms, sem perda."));
         }
-        if (d.Internet is { } i)
+        if (d.Internet is { Lost: var il, Sent: var isent } && isent > 0 && il == isent)
+            f.Add(new(HealthLevel.Info, "Ping para a internet bloqueado nesta rede",
+                "Não houve resposta a ping nem a conexão de teste. Redes de empresa, faculdade e algumas VPNs bloqueiam isso. Se os sites abrem normalmente, a conexão funciona."));
+        else if (d.Internet is { } i)
         {
             var level = i.LossPercent >= 2 || i.JitterMs >= 15 ? HealthLevel.Atencao : HealthLevel.Ok;
-            var homeOk = d.Gateway is null || (d.Gateway.LossPercent < 2 && d.Gateway.JitterMs < 10);
+            var homeOk = d.Gateway is null || d.Gateway.Lost == d.Gateway.Sent || (d.Gateway.LossPercent < 2 && d.Gateway.JitterMs < 10);
             f.Add(new(level, $"Internet: {i.AvgMs:0} ms, variação {i.JitterMs:0} ms, perda {i.LossPercent:0}%",
                 level == HealthLevel.Ok ? $"Medido até {i.Label}. Estável." :
                 homeOk ? "A rede de casa está boa, então a instabilidade vem da operadora. Anote horário e resultado e abra um chamado com a operadora." :

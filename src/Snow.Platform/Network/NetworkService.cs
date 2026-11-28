@@ -115,6 +115,26 @@ public static class NetworkService
         return NetworkParsers.Stats(target, label, rtts);
     }
 
+    /// <summary>Quando o ping (ICMP) é bloqueado: mede o tempo para abrir uma conexão TCP na porta 443.</summary>
+    public static PingStats TcpPing(string target, string label, int count = 20, int intervalMs = 120)
+    {
+        var rtts = new List<double?>();
+        for (var i = 0; i < count; i++)
+        {
+            try
+            {
+                using var c = new TcpClient(AddressFamily.InterNetwork);
+                var sw = Stopwatch.StartNew();
+                var ok = c.ConnectAsync(IPAddress.Parse(target), 443).Wait(1000);
+                sw.Stop();
+                rtts.Add(ok && c.Connected ? Math.Round(sw.Elapsed.TotalMilliseconds, 1) : null);
+            }
+            catch { rtts.Add(null); }
+            Thread.Sleep(intervalMs);
+        }
+        return NetworkParsers.Stats(target, label, rtts);
+    }
+
     public static DnsResult BenchDns(DnsProvider p, bool current, int rounds = 3)
     {
         var times = new List<double>();
@@ -163,6 +183,11 @@ public static class NetworkService
         var c = Ping("1.1.1.1", "1.1.1.1 (Cloudflare)");
         var go = Ping("8.8.8.8", "8.8.8.8 (Google)");
         net = c.LossPercent <= go.LossPercent && (c.AvgMs <= go.AvgMs || go.AvgMs == 0) && c.AvgMs > 0 ? c : go;
+        if (net.Lost == net.Sent)
+        {
+            progress?.Report((2, total, "Ping bloqueado: medindo por conexão TCP…"));
+            net = TcpPing("1.1.1.1", "1.1.1.1:443 (conexão TCP, ping bloqueado)");
+        }
 
         progress?.Report((3, total, "Comparando servidores DNS…"));
         var dns = new List<DnsResult>();
