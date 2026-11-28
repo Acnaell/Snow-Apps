@@ -29,7 +29,8 @@ public static class SpeedTestService
             sw.Stop();
             return r.IsSuccessStatusCode ? sw.Elapsed.TotalMilliseconds : null;
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        // Fim da fase (cancelamento), tempo esgotado ou falha de rede: só não conta este ping
+        catch (OperationCanceledException) { return null; }
         catch (HttpRequestException) { return null; }
     }
 
@@ -79,6 +80,7 @@ public static class SpeedTestService
                 catch (OperationCanceledException) { break; }
                 catch (HttpRequestException) { await Task.Delay(200, CancellationToken.None); }
                 catch (IOException) { }
+                catch (ObjectDisposedException) { break; }
             }
         }
 
@@ -92,10 +94,16 @@ public static class SpeedTestService
         }
 
         // Deixa a linha encher (1,5 s) antes de medir o ping com carga
-        var loadedTask = Task.Run(async () => { try { await Task.Delay(1500, stop.Token); } catch { return new List<double>(); } return await Pings(probe, 20, 250, stop.Token); });
+        var loadedTask = Task.Run(async () =>
+        {
+            try { await Task.Delay(1500, stop.Token); return await Pings(probe, 20, 250, stop.Token); }
+            catch (OperationCanceledException) { return new List<double>(); }
+        });
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Worker()).Append(Reporter()));
         sw.Stop();
-        var loaded = await loadedTask;
+        List<double> loaded;
+        try { loaded = await loadedTask; } catch (OperationCanceledException) { loaded = []; }
+        ct.ThrowIfCancellationRequested();
         return (total, sw.Elapsed.TotalSeconds, loaded);
     }
 
