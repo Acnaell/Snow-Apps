@@ -302,6 +302,53 @@ public static class NetworkService
         return r.ExitCode == 0 ? "Cache de DNS do Windows limpo." : "Falha ao limpar o cache de DNS.";
     }
 
+    /// <summary>
+    /// Confere no Windows, agora, se cada alteração do Snow continua valendo. Retorna (alteração, confirmado?, valor atual).
+    /// null = não deu para ler.
+    /// </summary>
+    public static List<(NetChange change, bool? ok, string now)> VerifyAll()
+    {
+        var list = new List<(NetChange, bool?, string)>();
+        foreach (var c in Changes())
+        {
+            try
+            {
+                switch (c.Kind)
+                {
+                    case "dns":
+                    {
+                        var now = Ps($"((Get-DnsClientServerAddress -InterfaceIndex {c.IfIndex} -AddressFamily IPv4).ServerAddresses) -join ','").Replace("SNOW_OK", "").Trim();
+                        var provider = NetworkCatalog.Providers.FirstOrDefault(p => now.StartsWith(p.Primary));
+                        list.Add((c, provider is not null, now.Length == 0 ? "vazio" : now + (provider is null ? "" : $" ({provider.Name})")));
+                        break;
+                    }
+                    case "adv":
+                    {
+                        var now = Ps($"(Get-NetAdapterAdvancedProperty -Name {Q(c.Adapter)} -RegistryKeyword {Q(c.Key)}).RegistryValue -join ','").Replace("SNOW_OK", "").Trim();
+                        list.Add((c, now == "0", now == "0" ? "desligado (0)" : $"valor {now}"));
+                        break;
+                    }
+                    case "pnp":
+                    {
+                        var now = Ps($"(Get-ItemProperty -Path {Q(c.Key)} -Name PnPCapabilities -ErrorAction SilentlyContinue).PnPCapabilities").Replace("SNOW_OK", "").Trim();
+                        var ok = int.TryParse(now, out var v) && (v & 0x10) != 0;
+                        list.Add((c, ok, ok ? "não permitido (PnPCapabilities 24)" : $"PnPCapabilities {(now.Length == 0 ? "ausente" : now)}"));
+                        break;
+                    }
+                    case "tcp":
+                    {
+                        var now = Ps("(Get-NetTCPSetting -SettingName Internet).AutoTuningLevelLocal").Replace("SNOW_OK", "").Trim();
+                        list.Add((c, now.Equals("Normal", StringComparison.OrdinalIgnoreCase), now));
+                        break;
+                    }
+                    default: list.Add((c, null, "?")); break;
+                }
+            }
+            catch (Exception e) { list.Add((c, null, e.Message)); }
+        }
+        return list;
+    }
+
     /// <summary>Desfaz tudo o que o Snow mudou na rede, na ordem inversa.</summary>
     public static string UndoAll()
     {

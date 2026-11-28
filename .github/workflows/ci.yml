@@ -159,6 +159,8 @@ jobs:
           & $cli network --dns cloudflare
           $now = ((Get-DnsClientServerAddress -InterfaceIndex $idx -AddressFamily IPv4).ServerAddresses) -join ','
           if ($now -notmatch '^1\.1\.1\.1') { throw "DNS não foi aplicado: $now" }
+          $out = & $cli network | Out-String
+          if ($out -notmatch '✓ DNS de .* agora: 1\.1\.1\.1') { Write-Host $out; throw "conferência da alteração de DNS falhou" }
           & $cli network --undo
           $after = ((Get-DnsClientServerAddress -InterfaceIndex $idx -AddressFamily IPv4).ServerAddresses) -join ','
           if ($after -ne $before) { throw "undo não restaurou o DNS: antes=$before depois=$after" }

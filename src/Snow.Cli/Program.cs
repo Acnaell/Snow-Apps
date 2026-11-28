@@ -426,8 +426,14 @@ public static class Program
             Console.WriteLine($"         {f.Detail}");
             if (f.Action is not null) Console.WriteLine($"         → {f.Action}{(f.FixId is null ? "" : $"  (snow-cli network {(f.FixId.StartsWith("dns:") ? "--dns " + f.FixId[4..] : "--fix " + f.FixId)})")}");
         }
-        var changes = Snow.Platform.Network.NetworkService.Changes();
-        if (changes.Count > 0) Console.WriteLine($"\n{changes.Count} alteração(ões) do Snow na rede. Para desfazer: snow-cli network --undo");
+        var verified = Snow.Platform.Network.NetworkService.VerifyAll();
+        if (verified.Count > 0)
+        {
+            Console.WriteLine($"\nAlterações do Snow na rede ({verified.Count}), conferidas agora no Windows:");
+            foreach (var (c, ok, now) in verified)
+                Console.WriteLine($"  {(ok switch { true => "✓", false => "✗", _ => "?" })} {Snow.Core.Network.NetworkChangeText.Describe(c.Kind, c.Adapter, c.Key, c.OldValue)} · agora: {now}");
+            Console.WriteLine("Para desfazer: snow-cli network --undo");
+        }
         return 0;
     }
 

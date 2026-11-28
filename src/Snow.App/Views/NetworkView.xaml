@@ -141,7 +141,7 @@
                     </DockPanel>
                     <ItemsControl ItemsSource="{Binding ChangeList}" Margin="0,8,0,0">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate><TextBlock Text="{Binding StringFormat='✓ {0}'}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,3,0,0"/></DataTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,4,0,0"/></DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>

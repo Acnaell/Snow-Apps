@@ -112,16 +112,19 @@ public sealed class NetworkViewModel : ObservableObject
 
     public ObservableCollection<string> ChangeList { get; } = [];
 
-    private void RefreshChanges()
+    /// <summary>Lista as alterações e confere no Windows se cada uma continua valendo.</summary>
+    private async void RefreshChanges()
     {
+        List<(NetworkService.NetChange change, bool? ok, string now)> items;
+        try { items = await Task.Run(NetworkService.VerifyAll); } catch { items = []; }
         ChangeList.Clear();
-        try
+        foreach (var (c, ok, now) in items)
         {
-            foreach (var c in NetworkService.Changes())
-                ChangeList.Add($"{NetworkChangeText.Describe(c.Kind, c.Adapter, c.Key, c.OldValue)} · {c.AppliedUtc.ToLocalTime():dd/MM HH:mm}");
+            var mark = ok switch { true => "✓ Confirmado", false => "✗ Não está valendo", _ => "? Não deu para conferir" };
+            ChangeList.Add($"{mark}: {NetworkChangeText.Describe(c.Kind, c.Adapter, c.Key, c.OldValue)}. Agora: {now} · aplicado em {c.AppliedUtc.ToLocalTime():dd/MM HH:mm}");
         }
-        catch { }
         HasChanges = ChangeList.Count > 0;
+        OnPropertyChanged(nameof(ChangesText));
     }
 
     public async Task AnalyzeAsync()
