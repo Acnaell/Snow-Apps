@@ -28,6 +28,8 @@ public static class Program
           snow-cli purge-standby                        Esvazia a lista Standby da RAM
           snow-cli health [--raw]                       Snow Health: nota de saúde, discos, estabilidade, drivers, placa-mãe, TPM
           snow-cli clean [--apply padrao|id1,id2]        Mede (ou limpa) temporários e caches. Sem --apply só mede
+          snow-cli network [--dns cloudflare|google|quad9] [--fix eee|powermgmt|autotuning] [--undo]
+                                                        Rede e DNS: adaptador, Wi-Fi, ping, variação, perda e DNS mais rápido
           snow-cli processes [--seconds 10]             O que roda em segundo plano, quanto pesa e o que fazer
           snow-cli gpu                                  Fontes de VRAM (DXGI, registro, WMI) para diagnóstico
           snow-cli update [--check] [--yes]             Verifica/instala a versão mais nova (SHA-256 conferido)
@@ -80,6 +82,7 @@ public static class Program
                 "health" => Health(opts),
                 "clean" => opts.ContainsKey("apply") ? RequireAdmin() ?? Clean(opts) : Clean(opts),
                 "processes" => Processes(opts),
+                "network" => opts.Keys.Any(k => k is "dns" or "fix" or "undo") ? RequireAdmin() ?? Network(opts) : Network(opts),
                 "gpu" => Gpu(),
                 "update" => RequireAdmin() ?? Update(opts),
                 "monitor" => Monitor(opts),
@@ -381,6 +384,48 @@ public static class Program
                                         : $"\nLiberado: {Snow.Core.Health.CleanupCatalog.Size(total)}");
         var d = MaintenanceService.ReadDriveCare();
         Console.WriteLine($"TRIM: {d.TrimEnabled?.ToString() ?? "?"} · otimização semanal: {d.ScheduledOptimization?.ToString() ?? "?"}");
+        return 0;
+    }
+
+    private static int Network(Dictionary<string, string?> o)
+    {
+        if (o.ContainsKey("undo")) { Console.WriteLine(Snow.Platform.Network.NetworkService.UndoAll()); return 0; }
+        if (o.TryGetValue("dns", out var dnsId) || o.ContainsKey("fix"))
+        {
+            var (adapters, at) = Snow.Platform.Network.NetworkService.ReadAdapters();
+            var a = Snow.Platform.Network.NetworkService.Primary(adapters);
+            if (a is null) { Console.Error.WriteLine("Nenhum adaptador conectado."); return 1; }
+            if (dnsId is not null)
+            {
+                var p = Snow.Core.Network.NetworkCatalog.Get(dnsId);
+                if (p is null) { Console.Error.WriteLine("DNS desconhecido. Use cloudflare, google ou quad9."); return 2; }
+                Console.WriteLine(Snow.Platform.Network.NetworkService.ApplyDns(a, p));
+            }
+            if (o.TryGetValue("fix", out var fix))
+                Console.WriteLine(fix switch
+                {
+                    "eee" => Snow.Platform.Network.NetworkService.DisablePowerSaving(a),
+                    "powermgmt" => Snow.Platform.Network.NetworkService.DisableAdapterSleep(a),
+                    "autotuning" => Snow.Platform.Network.NetworkService.ResetAutoTuning(at),
+                    _ => "Correção desconhecida (eee, powermgmt, autotuning).",
+                });
+            return 0;
+        }
+        var snap = Snow.Platform.Network.NetworkService.Collect(new Progress<(int, int, string)>(p => Console.WriteLine(p.Item3)));
+        var r = Snow.Core.Network.NetworkAnalyzer.Analyze(snap);
+        Console.WriteLine($"\n══════════ REDE E DNS ══════════\n{r.Summary}");
+        if (snap.Adapter is { } ad) Console.WriteLine($"Adaptador: {ad.Name} · {ad.Description} · {ad.Kind} · DNS {string.Join(", ", ad.Dns)}{(ad.DnsFromDhcp ? " (do roteador)" : "")}");
+        Console.WriteLine("\nDNS (mediana):");
+        foreach (var d in snap.Dns) Console.WriteLine($"  {d.Provider.Name,-34} {d.MedianMs,6:0.0} ms  falhas {d.Failures}/{d.Queries}{(d.Current ? "  ← atual" : "")}");
+        Console.WriteLine();
+        foreach (var f in r.Findings)
+        {
+            Console.WriteLine($"[{f.Level}] {f.Title}");
+            Console.WriteLine($"         {f.Detail}");
+            if (f.Action is not null) Console.WriteLine($"         → {f.Action}{(f.FixId is null ? "" : $"  (snow-cli network {(f.FixId.StartsWith("dns:") ? "--dns " + f.FixId[4..] : "--fix " + f.FixId)})")}");
+        }
+        var changes = Snow.Platform.Network.NetworkService.Changes();
+        if (changes.Count > 0) Console.WriteLine($"\n{changes.Count} alteração(ões) do Snow na rede. Para desfazer: snow-cli network --undo");
         return 0;
     }
 

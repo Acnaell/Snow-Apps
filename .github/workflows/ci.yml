@@ -144,6 +144,19 @@ jobs:
           $out = & $cli processes --seconds 3 | Out-String
           Write-Host $out
           if ($LASTEXITCODE -ne 0 -or $out -notmatch 'Segundo plano') { throw "processes falhou" }
+          # Rede: análise só leitura, depois DNS Cloudflare aplicado e desfeito
+          $out = & $cli network | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch 'REDE E DNS' -or $out -notmatch 'Adaptador: ' -or $out -notmatch 'Cloudflare\s+\d') { throw "network falhou" }
+          $idx = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).InterfaceIndex
+          $before = ((Get-DnsClientServerAddress -InterfaceIndex $idx -AddressFamily IPv4).ServerAddresses) -join ','
+          & $cli network --dns cloudflare
+          $now = ((Get-DnsClientServerAddress -InterfaceIndex $idx -AddressFamily IPv4).ServerAddresses) -join ','
+          if ($now -notmatch '^1\.1\.1\.1') { throw "DNS não foi aplicado: $now" }
+          & $cli network --undo
+          $after = ((Get-DnsClientServerAddress -InterfaceIndex $idx -AddressFamily IPv4).ServerAddresses) -join ','
+          if ($after -ne $before) { throw "undo não restaurou o DNS: antes=$before depois=$after" }
+          Write-Host "DNS: $before -> $now -> $after"
 
       - name: Instalar jogos simulados (Riot/Epic) com os arquivos de exemplo
         shell: pwsh

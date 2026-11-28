@@ -131,6 +131,9 @@
                     <RadioButton x:Name="NavStartup" Style="{StaticResource NavButton}" GroupName="nav">
                         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE7E8;"/><TextBlock Text="Inicialização" Margin="12,0,0,0"/></StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="NavNetwork" Style="{StaticResource NavButton}" GroupName="nav">
+                        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" Text="&#xE968;"/><TextBlock Text="Rede e DNS" Margin="12,0,0,0"/></StackPanel>
+                    </RadioButton>
 
                     <TextBlock Text="SNOW HEALTH" Style="{StaticResource NavHeader}" Margin="12,18,0,6"/>
                     <RadioButton x:Name="NavHealth" Style="{StaticResource NavButton}" GroupName="nav">
@@ -173,6 +176,7 @@
             <views:GamesView Visibility="{Binding IsChecked, ElementName=NavGames, Converter={StaticResource BoolVis}}"/>
             <views:CanRunView Visibility="{Binding IsChecked, ElementName=NavCanRun, Converter={StaticResource BoolVis}}"/>
             <views:StartupView Visibility="{Binding IsChecked, ElementName=NavStartup, Converter={StaticResource BoolVis}}"/>
+            <views:NetworkView Visibility="{Binding IsChecked, ElementName=NavNetwork, Converter={StaticResource BoolVis}}"/>
             <views:HealthView Visibility="{Binding IsChecked, ElementName=NavHealth, Converter={StaticResource BoolVis}}"/>
             <views:CleanupView Visibility="{Binding IsChecked, ElementName=NavCleanup, Converter={StaticResource BoolVis}}"/>
             <views:ProcessesView Visibility="{Binding IsChecked, ElementName=NavProcesses, Converter={StaticResource BoolVis}}"/>
@@ -185,6 +189,8 @@
             <!-- Painel de progresso grande (aplicar, restaurar, limpar) -->
             <ContentControl Content="{Binding Work}" ContentTemplate="{StaticResource WorkOverlay}"
                             Visibility="{Binding Work.Visible, Converter={StaticResource BoolVis}}"/>
+            <ContentControl Content="{Binding Network.Work}" ContentTemplate="{StaticResource WorkOverlay}"
+                            Visibility="{Binding Network.Work.Visible, Converter={StaticResource BoolVis}}"/>
             <ContentControl Content="{Binding Maintenance.Work}" ContentTemplate="{StaticResource WorkOverlay}"
                             Visibility="{Binding Maintenance.Work.Visible, Converter={StaticResource BoolVis}}"/>
         </Grid>

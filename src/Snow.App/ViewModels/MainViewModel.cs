@@ -49,6 +49,7 @@ public sealed class MainViewModel : ObservableObject
         Maintenance = new MaintenanceViewModel(_log);
         Maintenance.Cleaned += () => Feedback.MarkUsed("Limpeza e manutenção");
         Feedback = new FeedbackViewModel(_log, SystemSummary);
+        Network = new NetworkViewModel(_log);
         OpenFeedbackCommand = new RelayCommand(() => { Work.Hide(); Maintenance.Work.Hide(); NavigateRequested?.Invoke("feedback"); });
         Processes = new ProcessesViewModel(_log, _startup, LoadStartup);
         Monitor = new MonitorViewModel(_log);
@@ -100,6 +101,7 @@ public sealed class MainViewModel : ObservableObject
     public HealthViewModel Health { get; }
     public MaintenanceViewModel Maintenance { get; }
     public FeedbackViewModel Feedback { get; }
+    public NetworkViewModel Network { get; }
     public ICommand OpenFeedbackCommand { get; }
     /// <summary>Pede à janela para trocar de página (ex.: "feedback").</summary>
     public event Action<string>? NavigateRequested;

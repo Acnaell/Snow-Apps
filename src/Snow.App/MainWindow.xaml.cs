@@ -26,6 +26,7 @@ public partial class MainWindow : Window
             {
                 await _vm.Maintenance.ScanAsync();
                 await _vm.Processes.AnalyzeAsync(3);
+                await _vm.Network.AnalyzeAsync();
                 await CaptureAllPagesAsync(dir);
             }
         };
@@ -42,7 +43,7 @@ public partial class MainWindow : Window
         {
             (NavDiag, "1-diagnostico"), (NavOpt, "2-otimizar"), (NavGames, "3-jogos"), (NavStartup, "4-inicializacao"),
             (NavHealth, "5-health"), (NavMonitor, "6-monitor"), (NavRestore, "7-restaurar"), (NavLog, "8-log"),
-            (NavBench, "9-benchmark"), (NavCanRun, "10-roda-no-meu-pc"), (NavCleanup, "11-limpeza"), (NavProcesses, "12-processos"), (NavFeedback, "13-avaliacao"),
+            (NavBench, "9-benchmark"), (NavCanRun, "10-roda-no-meu-pc"), (NavCleanup, "11-limpeza"), (NavProcesses, "12-processos"), (NavFeedback, "13-avaliacao"), (NavNetwork, "14-rede"),
         };
         foreach (var (nav, name) in pages)
         {
